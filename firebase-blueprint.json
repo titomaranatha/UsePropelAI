@@ -1,0 +1,62 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Stores user account information and subscription status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string", "description": "User's full name for proposals" },
+        "role": { "type": "string", "enum": ["free", "pro", "admin"] },
+        "logoUrl": { "type": "string", "description": "Company logo URL" },
+        "brandColor": { "type": "string", "description": "Primary brand hex color" },
+        "trialEndsAt": { "type": "string", "format": "date-time", "description": "ISO timestamp when trial ends" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Proposal": {
+      "title": "Project Proposal",
+      "description": "Stores generated proposals for Pro users.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner's UID" },
+        "clientName": { "type": "string" },
+        "clientCompany": { "type": "string" },
+        "projectType": { "type": "string" },
+        "content": { "type": "string", "description": "The generated markdown content" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "clientName", "clientCompany", "projectType", "content", "createdAt"]
+    },
+    "Template": {
+      "title": "Custom Proposal Template",
+      "description": "Stores custom saved templates for Pro users.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner's UID" },
+        "title": { "type": "string", "description": "Template title" },
+        "projectType": { "type": "string" },
+        "projectDescription": { "type": "string" },
+        "deliverables": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "projectDescription", "deliverables", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/proposals/{proposalId}": {
+      "schema": "Proposal",
+      "description": "Saved proposals"
+    },
+    "/templates/{templateId}": {
+      "schema": "Template",
+      "description": "Custom templates"
+    }
+  }
+}
