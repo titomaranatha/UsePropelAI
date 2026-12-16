@@ -1,5 +1,9 @@
 import axios from "axios";
+import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebaseAdmin.js";
+import { getProPrice } from "./pricing.js";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function appUrl() {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
@@ -14,17 +18,27 @@ function secretKey() {
   return key;
 }
 
-export async function initializePayment(email: string, plan: string, uid: string) {
-  const amount = plan === "Pro" ? 10000 : 0;
+export async function initializePayment(email: string, uid: string) {
+  if (!email || !uid) throw new Error("Missing email or uid");
+
+  // The amount is always decided here on the server, never by the browser.
+  const price = await getProPrice();
+  const amountKobo = Math.round(price.ngn * 100);
 
   const response = await axios.post(
     "https://api.paystack.co/transaction/initialize",
     {
       email,
       currency: "NGN",
-      amount: amount * 100,
+      amount: amountKobo,
       callback_url: `${appUrl()}?payment=success`,
-      metadata: { uid, plan },
+      metadata: {
+        uid,
+        plan: "Pro",
+        usd: price.usd,
+        amount_kobo: amountKobo,
+        duration_days: price.durationDays,
+      },
     },
     {
       headers: {
@@ -37,6 +51,8 @@ export async function initializePayment(email: string, plan: string, uid: string
   return {
     payment_url: response.data.data.authorization_url,
     reference: response.data.data.reference,
+    amount_ngn: price.ngn,
+    amount_usd: price.usd,
   };
 }
 
@@ -46,18 +62,42 @@ export async function verifyPayment(reference: string) {
     { headers: { Authorization: `Bearer ${secretKey()}` } }
   );
 
-  const paymentData = response.data.data;
+  const payment = response.data.data;
+  const meta = payment.metadata || {};
 
-  if (paymentData.status === "success") {
-    const uid = paymentData.metadata?.uid;
-    if (!uid) throw new Error("Payment has no uid in its metadata");
+  if (payment.status !== "success") return { status: payment.status, pro: false };
 
-    const userRef = getAdminDb().collection("users").doc(uid);
-    const userDoc = await userRef.get();
-    if (!userDoc.exists) throw new Error(`User document not found: ${uid}`);
-
-    await userRef.update({ role: "pro" });
+  const uid = meta.uid;
+  if (!uid || meta.plan !== "Pro") throw new Error("Payment is not for a Pro plan");
+  if (payment.currency !== "NGN" || payment.amount < Number(meta.amount_kobo || Infinity)) {
+    throw new Error("Payment amount does not match the Pro price");
   }
 
-  return response.data;
+  const durationDays = Number(meta.duration_days) || 30;
+  const db = getAdminDb();
+  const userRef = db.collection("users").doc(uid);
+
+  const proExpiresAt = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) throw new Error(`User document not found: ${uid}`);
+    const user = snap.data()!;
+
+    // The same payment can be verified more than once (page refresh): only credit it once.
+    if (user.lastPaymentReference === reference) return user.proExpiresAt as string;
+
+    // Extend from the later of now and the current paid period, so renewing early loses nothing.
+    const currentEnd = user.proExpiresAt ? new Date(user.proExpiresAt).getTime() : 0;
+    const start = Math.max(Date.now(), currentEnd || 0);
+    const newEnd = new Date(start + durationDays * DAY_MS).toISOString();
+
+    tx.update(userRef, {
+      role: "pro",
+      proExpiresAt: newEnd,
+      lastPaymentReference: reference,
+      trialEndsAt: FieldValue.delete(),
+    });
+    return newEnd;
+  });
+
+  return { status: "success", pro: true, proExpiresAt };
 }

@@ -12,6 +12,9 @@ service cloud.firestore {
     //   - email: string (required, email) - User email
     //   - role: string (required, enum: ['free', 'pro', 'admin']) - Subscription role
     //   - createdAt: string (required, date-time) - Creation timestamp
+    //   - trialEndsAt: string (date-time) - End of the 15-day free trial
+    //   - proExpiresAt: string (date-time) - End of the paid Pro period (set by the server only)
+    //   - lastPaymentReference: string - Last Paystack payment credited (set by the server only)
     //
     // Collection: proposals
     // Document ID: {proposalId}
@@ -55,18 +58,27 @@ service cloud.firestore {
       return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
     }
 
+    // Fields only the server (Paystack verification) or an admin may change.
+    function billingUnchanged() {
+      return request.resource.data.get('role', null) == resource.data.get('role', null) &&
+             request.resource.data.get('trialEndsAt', null) == resource.data.get('trialEndsAt', null) &&
+             request.resource.data.get('proExpiresAt', null) == resource.data.get('proExpiresAt', null) &&
+             request.resource.data.get('lastPaymentReference', null) == resource.data.get('lastPaymentReference', null);
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
 
     function isValidUser(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
-             data.keys().hasOnly(['uid', 'email', 'role', 'createdAt', 'displayName', 'logoUrl', 'brandColor', 'trialEndsAt']) &&
+             data.keys().hasOnly(['uid', 'email', 'role', 'createdAt', 'displayName', 'logoUrl', 'brandColor', 'trialEndsAt', 'proExpiresAt', 'lastPaymentReference']) &&
              data.uid == userId &&
              isValidEmail(data.email) &&
              data.role in ['free', 'pro', 'admin'] &&
              data.createdAt is string &&
              (!('trialEndsAt' in data) || isValidDateString(data.trialEndsAt)) &&
+             (!('proExpiresAt' in data) || isValidDateString(data.proExpiresAt)) &&
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() < 100)) &&
              (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() < 500)) &&
              (!('brandColor' in data) || (data.brandColor is string && data.brandColor.matches('^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$')));
@@ -101,8 +113,13 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       // Allow creation of user docs for new signups. New users may be created with a 'pro' trial.
-      allow create: if isAuthenticated() && isValidUser(request.resource.data, userId) && (request.resource.data.role in ['free','pro'] || isAdmin());
-      allow update: if isAuthenticated() && isValidUser(request.resource.data, userId) && (isOwner(userId) && request.resource.data.role == resource.data.role || isAdmin());
+      // New users start a 15-day Pro trial; they can't give themselves a paid period.
+      allow create: if isAuthenticated() && isValidUser(request.resource.data, userId) &&
+        (isAdmin() || (isOwner(userId) && request.resource.data.role in ['free', 'pro'] &&
+          !('proExpiresAt' in request.resource.data) && !('lastPaymentReference' in request.resource.data)));
+      // Users may edit their profile (name, logo, colour) but not their plan or trial dates.
+      allow update: if isAuthenticated() && isValidUser(request.resource.data, userId) &&
+        ((isOwner(userId) && billingUnchanged()) || isAdmin());
     }
 
     match /proposals/{proposalId} {

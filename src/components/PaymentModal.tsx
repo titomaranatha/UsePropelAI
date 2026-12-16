@@ -1,20 +1,20 @@
 import React, { useState } from 'react';
 import axios from 'axios';
 import { CreditCard, ShieldCheck, Zap, AlertCircle, ExternalLink, Wallet } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { formatNaira, type ProPrice } from '../lib/pricing';
 
 interface PaymentModalProps {
   email: string;
   uid: string;
   plan: 'Free' | 'Pro';
-  amount: number;
+  price: ProPrice;
   onClose: () => void;
 }
 
 export default function PaymentModal({  email,
   uid,
   plan,
-  amount,
+  price,
   onClose, }: PaymentModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -23,18 +23,14 @@ export default function PaymentModal({  email,
     setLoading(true);
     setError('');
     try {
-      const response = await axios.post('/api/payments/initialize', {
-  email,
-  plan,
-  uid,
-});
+      const response = await axios.post('/api/payments/initialize', { email, uid });
       
       const redirectUrl = response.data.payment_url;
       
       if (redirectUrl) {
         window.location.href = redirectUrl;
       } else {
-        throw new Error('Failed to get payment URL from Bybit');
+        throw new Error('Failed to get payment URL from Paystack');
       }
     } catch (err: any) {
       setError(err.response?.data?.error || err.message || 'Payment initialization failed');
@@ -58,13 +54,18 @@ export default function PaymentModal({  email,
 
           <h2 className="text-2xl font-bold text-slate-900 mb-2">Upgrade to {plan}</h2>
           <p className="text-slate-500 mb-8">
-            Complete your subscription securely with Paystack
+            {price.durationDays} days of Pro for ${price.usd}, paid securely in Naira with Paystack
           </p>
 
           <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100 mb-8">
             <div className="flex justify-between items-center mb-4">
-              <span className="text-slate-600 font-medium">{plan} Plan</span>
-              <span className="text-2xl font-bold text-slate-900">₦{amount.toLocaleString()}</span>
+              <span className="text-slate-600 font-medium">{plan} Plan · {price.durationDays} days</span>
+              <div className="text-right">
+                <div className="text-2xl font-bold text-slate-900">${price.usd}</div>
+                {price.ngn > 0 && (
+                  <div className="text-sm text-slate-500">≈ {formatNaira(price.ngn)}</div>
+                )}
+              </div>
             </div>
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-sm text-slate-600">

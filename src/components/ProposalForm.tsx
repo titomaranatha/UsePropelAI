@@ -402,7 +402,7 @@ export default function ProposalForm({ onSubmit, onBack, isGenerating, userProfi
                           className="py-3 px-6 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition-all shadow-md inline-flex items-center gap-1.5 hover:scale-[1.02]"
                         >
                           <Lock size={12} />
-                          Upgrade to Pro Plan ($7/mo)
+                          Upgrade to Pro ($3/month)
                         </button>
                       </div>
                     ) : (

@@ -27,5 +27,6 @@ export interface UserProfile {
   brandColor?: string;
   createdAt?: string;
   trialEndsAt?: string | number | null;
+  proExpiresAt?: string | number | null;
   isTrialExpired?: boolean;
 }

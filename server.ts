@@ -6,6 +6,7 @@ import dotenv from "dotenv";
 import generateProposal from "./api/proposals/generate.js";
 import initializePayment from "./api/payments/initialize.js";
 import verifyPayment from "./api/payments/verify/[reference].js";
+import paymentPrice from "./api/payments/price.js";
 import paymentWebhook from "./api/payments/webhook.js";
 import health from "./api/health.js";
 
@@ -26,6 +27,7 @@ async function startServer() {
   app.all("/api/proposals/generate", route(generateProposal));
   app.all("/api/payments/initialize", route(initializePayment));
   app.all("/api/payments/verify/:reference", route(verifyPayment));
+  app.all("/api/payments/price", route(paymentPrice));
   app.all("/api/payments/webhook", route(paymentWebhook));
   app.all("/api/health", route(health));
 

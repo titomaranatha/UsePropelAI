@@ -8,6 +8,7 @@ import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { cn, isProProfile, isTrialExpired, getRemainingTrialDays } from './lib/utils';
 import axios from "axios";
+import { useProPrice, formatNaira } from './lib/pricing';
 
 const ProposalForm = lazy(() => import('./components/ProposalForm'));
 const ProposalPreview = lazy(() => import('./components/ProposalPreview'));
@@ -28,6 +29,7 @@ type UserProfileState = {
   brandColor?: string;
   isTrialExpired?: boolean;
   trialEndsAt?: string;
+  proExpiresAt?: string;
   [key: string]: any;
 };
 
@@ -39,7 +41,8 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState<{ name: 'Free' | 'Pro', price: number } | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<{ name: 'Free' | 'Pro' } | null>(null);
+  const proPrice = useProPrice();
 
   const [betaProfile, setBetaProfile] = useState<{ displayName?: string, logoUrl?: string, brandColor?: string }>(() => {
   	try {
@@ -79,12 +82,11 @@ export default function App() {
           `/api/payments/verify/${reference}`
         );
 
-        if (
-  response.data.status &&
-  response.data.data.status === 'success'
-) {
-  alert(' Payment successful! Your Pro account is now active.');
-}
+        if (response.data.pro) {
+          alert('Payment successful! Your Pro plan is now active.');
+        }
+        // Remove ?payment=...&reference=... so a page refresh doesn't verify again.
+        window.history.replaceState({}, document.title, window.location.pathname);
       } catch (error) {
         console.error('Verification failed', error);
       }
@@ -183,6 +185,7 @@ export default function App() {
     try {
       // Block generation for users whose trial has expired
       if (userProfile?.isTrialExpired) {
+        setSelectedPlan({ name: 'Pro' });
         setShowPaymentModal(true);
         return;
       }
@@ -234,12 +237,12 @@ export default function App() {
     setView('form');
   };
 
-  const openPayment = (plan: 'Free' | 'Pro', price: number) => {
+  const openPayment = (plan: 'Free' | 'Pro') => {
     if (!user) {
       setView('auth');
       return;
     }
-    setSelectedPlan({ name: plan, price });
+    setSelectedPlan({ name: plan });
     setShowPaymentModal(true);
   };
 
@@ -300,7 +303,7 @@ export default function App() {
                       )}>
                         {userProfile.isTrialExpired ? 'Expired' : (userProfile.role || 'Free')}
                       </span>
-                      {userProfile.trialEndsAt && (
+                      {(userProfile.trialEndsAt || userProfile.proExpiresAt) && (
                         (() => {
                           const rem = getRemainingTrialDays(userProfile as any);
                           return (
@@ -478,9 +481,13 @@ export default function App() {
                     <div className="mb-8">
                       <h3 className="text-xl font-bold text-white mb-2">Pro Plan</h3>
                       <div className="flex items-baseline gap-1">
-                        <span className="text-4xl font-bold text-white">₦10,000</span>
+                        <span className="text-4xl font-bold text-white">${proPrice.usd}</span>
                         <span className="text-slate-400">/month</span>
                       </div>
+                      {proPrice.ngn > 0 && (
+                        <p className="text-slate-400 text-sm mt-1">≈ {formatNaira(proPrice.ngn)}, paid in Naira via Paystack</p>
+                      )}
+                      <p className="text-brand-500 text-sm font-semibold mt-2">Start with a 15-day free trial</p>
                     </div>
                     <ul className="space-y-4 mb-10 grow">
                       <li className="flex items-center gap-3 text-slate-300">
@@ -509,7 +516,7 @@ export default function App() {
                       </li>
                     </ul>
                     <button 
-                      onClick={isProProfile(userProfile) ? undefined : () => openPayment('Pro', 7)}
+                      onClick={isProProfile(userProfile) ? undefined : () => openPayment('Pro')}
                       disabled={isProProfile(userProfile)}
                       className={cn(
                         "w-full py-3 px-6 rounded-xl font-bold transition-all text-center",
@@ -559,7 +566,7 @@ export default function App() {
                   userProfile={userProfile}
                   user={user}
                   onUpgrade={() => {
-                    setSelectedPlan({ name: 'Pro', price: 7 });
+                    setSelectedPlan({ name: 'Pro' });
                     setShowPaymentModal(true);
                   }}
                 />
@@ -583,7 +590,7 @@ export default function App() {
                     setGeneratedContent(newContent);
                   }}
                   onUpgrade={() => {
-                    setSelectedPlan({ name: 'Pro', price: 7 });
+                    setSelectedPlan({ name: 'Pro' });
                     setShowPaymentModal(true);
                   }}
                 />
@@ -612,7 +619,7 @@ export default function App() {
                     localStorage.setItem('beta_tester_profile', JSON.stringify(updated));
                   }}
                   onUpgrade={() => {
-                    setSelectedPlan({ name: 'Pro', price: 7 });
+                    setSelectedPlan({ name: 'Pro' });
                     setShowPaymentModal(true);
                   }}
                 />
@@ -629,7 +636,7 @@ export default function App() {
             email={user.email || ''}
             uid={user.uid}
             plan={selectedPlan.name}
-            amount={selectedPlan.price}
+            price={proPrice}
             onClose={() => setShowPaymentModal(false)}
           />
         </Suspense>

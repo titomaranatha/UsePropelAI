@@ -15,7 +15,7 @@ import { cn, isProProfile, getRemainingTrialDays } from '../lib/utils';
 
 interface ProfileProps {
   user: { uid: string, email: string | null };
-  userProfile: { role: string, displayName?: string, logoUrl?: string, brandColor?: string, isTrialExpired?: boolean, trialEndsAt?: string } | null;
+  userProfile: { role: string, displayName?: string, logoUrl?: string, brandColor?: string, isTrialExpired?: boolean, trialEndsAt?: string, proExpiresAt?: string } | null;
   onViewProposal: (content: string) => void;
   onBack: () => void;
   onUpdateProfile?: (profile: { displayName?: string, logoUrl?: string, brandColor?: string }) => void;
@@ -349,7 +349,7 @@ export default function Profile({ user, userProfile, onViewProposal, onBack, onU
                     {userProfile?.isTrialExpired ? 'Expired' : (userProfile?.role || 'Free')}
                   </span>
                   {/* Trial countdown */}
-                  {userProfile && userProfile.trialEndsAt && (
+                  {userProfile && (userProfile.trialEndsAt || userProfile.proExpiresAt) && (
                     (() => {
                       const rem = getRemainingTrialDays(userProfile as any);
                       return (
