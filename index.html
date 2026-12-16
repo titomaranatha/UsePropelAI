@@ -4,25 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PropelAI - AI Proposal Generator</title>
-    <script>
-      // Guard against libraries trying to overwrite read-only window.fetch
-      (function() {
-        const originalFetch = window.fetch;
-        if (originalFetch) {
-          try {
-            Object.defineProperty(window, 'fetch', {
-              get: function() { return originalFetch; },
-              set: function(v) { 
-                console.warn('Blocked attempt to overwrite window.fetch');
-              },
-              configurable: true
-            });
-          } catch (e) {
-            // If we can't redefine it, it's already protected or non-configurable
-          }
-        }
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>
