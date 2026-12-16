@@ -85,9 +85,10 @@ export async function verifyPayment(reference: string) {
     // The same payment can be verified more than once (page refresh): only credit it once.
     if (user.lastPaymentReference === reference) return user.proExpiresAt as string;
 
-    // Extend from the later of now and the current paid period, so renewing early loses nothing.
-    const currentEnd = user.proExpiresAt ? new Date(user.proExpiresAt).getTime() : 0;
-    const start = Math.max(Date.now(), currentEnd || 0);
+    // Start from the later of now, the end of the paid period and the end of the free trial,
+    // so paying early (during the trial or before Pro runs out) loses no days.
+    const end = (d?: string) => (d ? new Date(d).getTime() || 0 : 0);
+    const start = Math.max(Date.now(), end(user.proExpiresAt), end(user.trialEndsAt));
     const newEnd = new Date(start + durationDays * DAY_MS).toISOString();
 
     tx.update(userRef, {

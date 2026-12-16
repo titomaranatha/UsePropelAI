@@ -113,9 +113,9 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       // Allow creation of user docs for new signups. New users may be created with a 'pro' trial.
-      // New users start a 15-day Pro trial; they can't give themselves a paid period.
+      // There is no free plan: new users start a 15-day Pro trial and can't give themselves a paid period.
       allow create: if isAuthenticated() && isValidUser(request.resource.data, userId) &&
-        (isAdmin() || (isOwner(userId) && request.resource.data.role in ['free', 'pro'] &&
+        (isAdmin() || (isOwner(userId) && request.resource.data.role == 'pro' && 'trialEndsAt' in request.resource.data &&
           !('proExpiresAt' in request.resource.data) && !('lastPaymentReference' in request.resource.data)));
       // Users may edit their profile (name, logo, colour) but not their plan or trial dates.
       allow update: if isAuthenticated() && isValidUser(request.resource.data, userId) &&

@@ -6,7 +6,7 @@ import { formatNaira, type ProPrice } from '../lib/pricing';
 interface PaymentModalProps {
   email: string;
   uid: string;
-  plan: 'Free' | 'Pro';
+  plan: 'Pro';
   price: ProPrice;
   onClose: () => void;
 }

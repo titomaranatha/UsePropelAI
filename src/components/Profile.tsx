@@ -11,7 +11,7 @@ import html2canvas from 'html2canvas';
 
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { doc, updateDoc, deleteDoc, collection, query, where, onSnapshot, orderBy } from 'firebase/firestore';
-import { cn, isProProfile, getRemainingTrialDays } from '../lib/utils';
+import { cn, isProProfile, getRemainingTrialDays, planLabel } from '../lib/utils';
 
 interface ProfileProps {
   user: { uid: string, email: string | null };
@@ -346,7 +346,7 @@ export default function Profile({ user, userProfile, onViewProposal, onBack, onU
                     "px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider",
                     isProProfile(userProfile) ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"
                   )}>
-                    {userProfile?.isTrialExpired ? 'Expired' : (userProfile?.role || 'Free')}
+                    {planLabel(userProfile as any)}
                   </span>
                   {/* Trial countdown */}
                   {userProfile && (userProfile.trialEndsAt || userProfile.proExpiresAt) && (

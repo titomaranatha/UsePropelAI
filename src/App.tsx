@@ -6,7 +6,7 @@ import { ProposalData } from './types';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
-import { cn, isProProfile, isTrialExpired, getRemainingTrialDays } from './lib/utils';
+import { cn, isProProfile, isTrialExpired, getRemainingTrialDays, planLabel } from './lib/utils';
 import axios from "axios";
 import { useProPrice, formatNaira } from './lib/pricing';
 
@@ -41,7 +41,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState<{ name: 'Free' | 'Pro' } | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<{ name: 'Pro' } | null>(null);
   const proPrice = useProPrice();
 
   const [betaProfile, setBetaProfile] = useState<{ displayName?: string, logoUrl?: string, brandColor?: string }>(() => {
@@ -237,7 +237,7 @@ export default function App() {
     setView('form');
   };
 
-  const openPayment = (plan: 'Free' | 'Pro') => {
+  const openPayment = (plan: 'Pro') => {
     if (!user) {
       setView('auth');
       return;
@@ -301,7 +301,7 @@ export default function App() {
                           ? "bg-brand-650 text-white" 
                           : "bg-slate-300 text-slate-700"
                       )}>
-                        {userProfile.isTrialExpired ? 'Expired' : (userProfile.role || 'Free')}
+                        {planLabel(userProfile)}
                       </span>
                       {(userProfile.trialEndsAt || userProfile.proExpiresAt) && (
                         (() => {
@@ -377,7 +377,7 @@ export default function App() {
                       onClick={handleStart}
                       className="w-full sm:w-auto px-8 py-4 bg-slate-900 text-white rounded-2xl font-bold text-lg shadow-xl shadow-slate-900/25 hover:bg-slate-800 hover:-translate-y-1 transition-all flex items-center justify-center gap-2"
                     >
-                      {user ? 'Create Proposal' : 'Start Free (3 Proposals)'}
+                      {user ? 'Create Proposal' : 'Start 15-Day Free Trial'}
                       <ArrowRight size={20} />
                     </button>
                     <div className="flex items-center gap-2 text-slate-500 text-sm">
@@ -434,49 +434,14 @@ export default function App() {
               <section id="pricing" className="py-20 border-t border-slate-100 mt-16">
                 <div className="text-center mb-16">
                   <h2 className="text-4xl font-bold text-slate-900 mb-4">Simple, Transparent Pricing</h2>
-                  <p className="text-slate-600">Choose the plan that works best for your freelance business.</p>
+                  <p className="text-slate-600">One plan with everything included. Try it free for 15 days, no card needed.</p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-                  {/* Free Plan */}
-                  <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm flex flex-col">
-                    <div className="mb-8">
-                      <h3 className="text-xl font-bold text-slate-900 mb-2">Free Plan</h3>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-4xl font-bold text-slate-900">₦0</span>
-                        <span className="text-slate-500">/month</span>
-                      </div>
-                    </div>
-                    <ul className="space-y-4 mb-10 grow">
-                      <li className="flex items-center gap-3 text-slate-600">
-                        <Check size={18} className="text-brand-600" />
-                        3 proposals per month
-                      </li>
-                      <li className="flex items-center gap-3 text-slate-600">
-                        <Check size={18} className="text-brand-600" />
-                        AI-powered generation
-                      </li>
-                      <li className="flex items-center gap-3 text-slate-600">
-                        <Check size={18} className="text-brand-600" />
-                        Watermark footer
-                      </li>
-                      <li className="flex items-center gap-3 text-slate-400">
-                        <X size={18} />
-                        No custom branding
-                      </li>
-                    </ul>
-                    <button 
-                      onClick={() => setView('form')}
-                      className="w-full py-3 px-6 rounded-xl border-2 border-slate-900 text-slate-900 font-bold hover:bg-slate-50 transition-all"
-                    >
-                      Get Started
-                    </button>
-                  </div>
-
+                <div className="max-w-md mx-auto">
                   {/* Pro Plan */}
                   <div className="bg-slate-900 p-8 rounded-3xl border border-slate-800 shadow-2xl flex flex-col relative overflow-hidden">
                     <div className="absolute top-0 right-0 bg-brand-600 text-white px-4 py-1 text-xs font-bold uppercase tracking-widest rounded-bl-xl">
-                      Recommended
+                      15-day free trial
                     </div>
                     <div className="mb-8">
                       <h3 className="text-xl font-bold text-white mb-2">Pro Plan</h3>
@@ -515,18 +480,44 @@ export default function App() {
                         Priority AI generation
                       </li>
                     </ul>
-                    <button 
-                      onClick={isProProfile(userProfile) ? undefined : () => openPayment('Pro')}
-                      disabled={isProProfile(userProfile)}
-                      className={cn(
-                        "w-full py-3 px-6 rounded-xl font-bold transition-all text-center",
-                        isProProfile(userProfile)
-                          ? "bg-emerald-600 text-white cursor-default"
-                          : "bg-brand-600 text-white hover:bg-brand-700 shadow-lg shadow-brand-600/20"
-                      )}
-                    >
-                      {isProProfile(userProfile) ? "Active Plan" : "Go Pro"}
-                    </button>
+                    {(() => {
+                      // Logged out: start the free trial. On trial: pay early (days are added after the trial).
+                      // Paid: renew. Expired: subscribe.
+                      const label = !user
+                        ? 'Start 15-day free trial'
+                        : userProfile?.role === 'admin'
+                          ? 'Active Plan'
+                          : userProfile?.isTrialExpired
+                            ? `Subscribe for $${proPrice.usd}`
+                            : userProfile?.proExpiresAt
+                              ? `Renew (+${proPrice.durationDays} days)`
+                              : 'Subscribe now';
+                      const onClick = !user
+                        ? () => setView('auth')
+                        : userProfile?.role === 'admin' ? undefined : () => openPayment('Pro');
+                      const onTrial = user && userProfile?.trialEndsAt && !userProfile?.proExpiresAt && !userProfile?.isTrialExpired;
+                      return (
+                        <>
+                          <button
+                            onClick={onClick}
+                            disabled={!onClick}
+                            className={cn(
+                              "w-full py-3 px-6 rounded-xl font-bold transition-all text-center",
+                              !onClick
+                                ? "bg-emerald-600 text-white cursor-default"
+                                : "bg-brand-600 text-white hover:bg-brand-700 shadow-lg shadow-brand-600/20"
+                            )}
+                          >
+                            {label}
+                          </button>
+                          {onTrial && (
+                            <p className="text-center text-xs text-slate-400 mt-3">
+                              You're on your free trial ({getRemainingTrialDays(userProfile as any).text.replace('Trial: ', '')}). Paying now keeps your remaining trial days.
+                            </p>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </section>

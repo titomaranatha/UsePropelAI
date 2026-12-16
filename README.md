@@ -36,9 +36,10 @@ If `GEMINI_API_KEY` is missing, the app still works but returns a demo proposal 
 
 ## Pricing
 
-- New accounts get a **15-day free trial** of Pro.
+- There is no free plan. Every new account gets a **15-day free trial** of Pro.
 - After that, Pro costs **$3 for 30 days**, charged in Naira through Paystack at the current
-  USD→NGN rate (rounded up to the nearest ₦50). Paying again adds another 30 days.
+  USD→NGN rate (rounded up to the nearest ₦50). Paying again, or paying during the trial, adds 30 days after the current period ends.
+- When the trial or paid period ends, the user must pay to keep creating proposals.
 - Change the price or length with `PRO_PRICE_USD`, `PRO_PRICE_NGN` and `PRO_DURATION_DAYS`.
 - The price is calculated on the server, so it can't be changed from the browser.
 

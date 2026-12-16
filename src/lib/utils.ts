@@ -7,10 +7,15 @@ export function cn(...inputs: ClassValue[]) {
 
 export function isProProfile(profile?: { role?: string; isTrialExpired?: boolean } | null) {
   if (!profile) return false;
+  if (profile.role === 'admin') return true;
   return profile.role === 'pro' && !profile.isTrialExpired;
 }
 
-type AccessProfile = { trialEndsAt?: string | number | null; proExpiresAt?: string | number | null } | null | undefined;
+type AccessProfile = {
+  role?: string;
+  trialEndsAt?: string | number | null;
+  proExpiresAt?: string | number | null;
+} | null | undefined;
 
 function toTime(t: string | number) {
   return typeof t === 'number' ? t : new Date(t).getTime();
@@ -24,10 +29,27 @@ function accessEnd(profile: AccessProfile): { end: number; kind: 'Trial' | 'Pro'
   return null;
 }
 
-/** True when the free trial or the paid Pro period has ended. */
+/**
+ * True when the user has no access: their free trial or paid Pro period has ended.
+ * There is no free plan, so an account with neither a trial nor a paid period
+ * (e.g. an old 'free' account) has no access either. Admins always have access.
+ */
 export function isTrialExpired(profile?: AccessProfile) {
+  if (!profile) return false;
+  if (profile.role === 'admin') return false;
   const a = accessEnd(profile);
-  return !!a && Date.now() > a.end;
+  if (a) return Date.now() > a.end;
+  return profile.role !== 'pro';
+}
+
+/** Short label for the user's plan: Trial, Pro, Expired or Admin. */
+export function planLabel(profile?: AccessProfile & { isTrialExpired?: boolean }) {
+  if (!profile) return '';
+  if (profile.role === 'admin') return 'Admin';
+  if (profile.isTrialExpired ?? isTrialExpired(profile)) return 'Expired';
+  if (profile.proExpiresAt) return 'Pro';
+  if (profile.trialEndsAt) return 'Trial';
+  return profile.role === 'pro' ? 'Pro' : 'Expired';
 }
 
 export function getRemainingTrialDays(profile?: AccessProfile) {
